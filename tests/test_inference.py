@@ -4366,6 +4366,68 @@ class InferenceTest(resources.SysPathSetup, unittest.TestCase):
         """).inferred()[0]
         assert isinstance(cls, Instance) and cls.name == "Clazz"
 
+    def test_metaclass_dunder_getitem_receives_class(self) -> None:
+        """A metaclass ``__getitem__`` gets the subscripted class as ``cls``.
+
+        Regression test for https://github.com/pylint-dev/pylint/issues/10042
+        """
+        node = extract_node("""
+        class Meta(type):
+            def __getitem__(cls, item):
+                return cls
+        class A(metaclass=Meta):
+            pass
+        class B(A):
+            pass
+        A[int]  #@
+        """)
+        inferred = node.inferred()
+        assert len(inferred) == 1
+        assert isinstance(inferred[0], nodes.ClassDef)
+        assert inferred[0].name == "A"
+        call = extract_node("""
+        class Meta(type):
+            def __getitem__(cls, item):
+                return cls
+        class A(metaclass=Meta):
+            pass
+        class B(A):
+            pass
+        B[int]()  #@
+        """)
+        instance = next(call.infer())
+        assert isinstance(instance, Instance)
+        assert instance.name == "B"
+
+    def test_metaclass_dunder_getitem_index_argument(self) -> None:
+        """The index is still the second argument of a metaclass ``__getitem__``."""
+        node = extract_node("""
+        class Meta(type):
+            def __getitem__(cls, item):
+                return item
+        class A(metaclass=Meta):
+            pass
+        A[42]  #@
+        """)
+        inferred = next(node.infer())
+        assert isinstance(inferred, nodes.Const)
+        assert inferred.value == 42
+
+    def test_metaclass_static_dunder_getitem(self) -> None:
+        """A static ``__getitem__`` on the metaclass takes only the index."""
+        node = extract_node("""
+        class Meta(type):
+            @staticmethod
+            def __getitem__(item):
+                return item
+        class A(metaclass=Meta):
+            pass
+        A[42]  #@
+        """)
+        inferred = next(node.infer())
+        assert isinstance(inferred, nodes.Const)
+        assert inferred.value == 42
+
     def test_infer_subclass_attr_outer_class(self) -> None:
         node = extract_node("""
         class Outer:

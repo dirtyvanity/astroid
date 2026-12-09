@@ -270,3 +270,20 @@ class TestSpecialAlias:
             base,
             "builtins.object",
         ]
+
+
+def test_subscripted_subclass_of_typing_io_is_the_class() -> None:
+    """Subscripting a subclass of ``typing.IO[AnyStr]`` gives back that class.
+
+    Regression test for https://github.com/pylint-dev/pylint/issues/10042
+    """
+    node = builder.extract_node("""
+    from typing import IO, AnyStr
+    class Z(IO[AnyStr]):
+        pass
+    Z[str]  #@
+    """)
+    inferred = node.inferred()
+    assert len(inferred) == 1
+    assert isinstance(inferred[0], nodes.ClassDef)
+    assert inferred[0].name == "Z"

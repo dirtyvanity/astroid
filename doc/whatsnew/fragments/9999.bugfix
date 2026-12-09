@@ -1,0 +1,7 @@
+A ``__getitem__`` defined on a metaclass now receives the subscripted class as its
+first argument, so ``A[int]`` and a subscripted subclass of ``typing.IO[AnyStr]``
+infer to the class instead of an instance of it. This fixes a ``not-callable``
+false positive on ``Z[str]()``.
+
+Refs #9999
+Closes pylint-dev/pylint#10042

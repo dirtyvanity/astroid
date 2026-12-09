@@ -2621,9 +2621,11 @@ class ClassDef(
         :raises AstroidTypeError: If this class does not define a
             ``__getitem__`` method.
         """
+        from_metaclass = True
         try:
             methods = lookup(self, "__getitem__", context=context)
         except AttributeInferenceError as exc:
+            from_metaclass = False
             if isinstance(self, ClassDef):
                 # subscripting a class definition may be
                 # achieved thanks to __class_getitem__ method
@@ -2646,7 +2648,18 @@ class ClassDef(
 
         # Create a new callcontext for providing index as an argument.
         new_context = bind_context_to_node(context, self)
-        new_context.callcontext = CallContext(args=[index], callee=method)
+        if (
+            from_metaclass
+            and isinstance(method, FunctionDef)
+            and method.type == "method"
+        ):
+            # ``__getitem__`` comes from the metaclass, so its first argument
+            # is this class itself, not an instance of it. Pass the class
+            # explicitly, as in ``Meta.__getitem__(cls, index)``.
+            new_context.boundnode = None
+            new_context.callcontext = CallContext(args=[self, index], callee=method)
+        else:
+            new_context.callcontext = CallContext(args=[index], callee=method)
 
         try:
             return next(method.infer_call_result(self, new_context), util.Uninferable)
