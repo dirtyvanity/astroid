@@ -4428,6 +4428,71 @@ class InferenceTest(resources.SysPathSetup, unittest.TestCase):
         assert isinstance(inferred, nodes.Const)
         assert inferred.value == 42
 
+    def test_metaclass_dunder_getitem_from_metaclass_base(self) -> None:
+        """The class is ``cls`` when its metaclass inherits ``__getitem__``."""
+        node = extract_node("""
+        class Meta(type):
+            def __getitem__(cls, item):
+                return cls
+        class SubMeta(Meta):
+            pass
+        class A(metaclass=SubMeta):
+            pass
+        A[int]  #@
+        """)
+        inferred = node.inferred()
+        assert len(inferred) == 1
+        assert isinstance(inferred[0], nodes.ClassDef)
+        assert inferred[0].name == "A"
+
+    def test_metaclass_dunder_getitem_varargs(self) -> None:
+        """Variadic arguments get the class and the index, in that order."""
+        everything, rest = extract_node("""
+        class Meta(type):
+            def __getitem__(*args):
+                return args
+        class Other(type):
+            def __getitem__(cls, *args):
+                return args
+        class A(metaclass=Meta):
+            pass
+        class B(metaclass=Other):
+            pass
+        A[42]  #@
+        B[42]  #@
+        """)
+        inferred = next(everything.infer())
+        assert isinstance(inferred, nodes.Tuple)
+        cls, index = (next(elt.infer()) for elt in inferred.elts)
+        assert isinstance(cls, nodes.ClassDef)
+        assert cls.name == "A"
+        assert isinstance(index, nodes.Const)
+        assert index.value == 42
+        inferred = next(rest.infer())
+        assert isinstance(inferred, nodes.Tuple)
+        assert [elt.value for elt in inferred.elts] == [42]
+
+    def test_metaclass_dunder_getitem_result_is_subscriptable(self) -> None:
+        """The class a metaclass ``__getitem__`` returns can be used as a class."""
+        again, attribute = extract_node("""
+        class Meta(type):
+            def __getitem__(cls, item):
+                return cls
+        class A(metaclass=Meta):
+            attr = 5
+        alias = A[int]
+        alias[str]  #@
+        A[int]().attr  #@
+        """)
+        inferred = again.inferred()
+        assert len(inferred) == 1
+        assert isinstance(inferred[0], nodes.ClassDef)
+        assert inferred[0].name == "A"
+        inferred = attribute.inferred()
+        assert len(inferred) == 1
+        assert isinstance(inferred[0], nodes.Const)
+        assert inferred[0].value == 5
+
     def test_infer_subclass_attr_outer_class(self) -> None:
         node = extract_node("""
         class Outer:

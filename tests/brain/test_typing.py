@@ -282,8 +282,13 @@ def test_subscripted_subclass_of_typing_io_is_the_class() -> None:
     class Z(IO[AnyStr]):
         pass
     Z[str]  #@
+    Z[str]()  #@
     """)
-    inferred = node.inferred()
+    inferred = node[0].inferred()
     assert len(inferred) == 1
     assert isinstance(inferred[0], nodes.ClassDef)
+    assert inferred[0].name == "Z"
+    inferred = node[1].inferred()
+    assert len(inferred) == 1
+    assert isinstance(inferred[0], bases.Instance)
     assert inferred[0].name == "Z"
